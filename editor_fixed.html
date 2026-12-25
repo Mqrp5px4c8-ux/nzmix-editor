@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>NZMIX v2 灯效编辑器（修复版）</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+h1 { border-bottom: 2px solid #0066cc; padding-bottom: 0.5rem; }
+label { display: block; margin-top: 1rem; font-weight: bold; }
+select, input[type="number"], input[type="color"] { width: 100%; padding: 0.5rem; }
+button { background: #0066cc; color: white; border: none; padding: 0.5rem 1rem; cursor: pointer; margin-top: 1rem; }
+button:hover { background: #0052a3; }
+#result { margin-top: 2rem; padding: 1rem; background: #f0f0f0; border-radius: 4px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>NZMIX v2 灯效编辑器（修复版）</h1>
+<div>
+  <label>行驶灯效果</label>
+  <select id="driveEffect">
+    <option value="0">爆闪</option>
+    <option value="1">常亮</option>
+    <option value="2">呼吸</option>
+    <option value="3" selected>彩虹</option>
+    <option value="4">探针</option>
+    <option value="5">熄灭</option>
+  </select>
+
+  <label>行驶灯速率位 (0-3)</label>
+  <input type="number" id="driveRate" min="0" max="3" value="2">
+
+  <label>行驶灯 A 色 (模式=1)</label>
+  <input type="color" id="driveColorA" value="#ff0000">
+
+  <label>行驶灯 B 色 (模式=0)</label>
+  <input type="color" id="driveColorB" value="#00ff00">
+</div>
+
+<div>
+  <label>停车灯效果</label>
+  <select id="parkEffect">
+    <option value="0">爆闪</option>
+    <option value="1" selected>常亮</option>
+    <option value="2">呼吸</option>
+    <option value="3">彩虹</option>
+    <option value="4">探针</option>
+    <option value="5">熄灭</option>
+  </select>
+
+  <label>停车灯速率位 (0-3)</label>
+  <input type="number" id="parkRate" min="0" max="3" value="0">
+
+  <label>停车灯 A 色 (模式=1)</label>
+  <input type="color" id="parkColorA" value="#00ff00">
+
+  <label>停车灯 B 色 (模式=0)</label>
+  <input type="color" id="parkColorB" value="#0000ff">
+</div>
+
+<div>
+  <label>停车阈值 (原始速度单位, 推荐 1345)</label>
+  <input type="number" id="threshold" min="0" max="65535" value="1345">
+
+  <label>Boost (0=关闭, 1=开启)</label>
+  <input type="checkbox" id="boost">
+</div>
+
+<button onclick="buildV2()">生成 v2 固件</button>
+<button onclick="document.getElementById('result').textContent = ''">清空</button>
+
+<pre id="result"></pre>
+
+<script>
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  }
+  return bytes;
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function buildV2() {
+  const driveEffect = document.getElementById('driveEffect').value;
+  const driveRate = document.getElementById('driveRate').value;
+  const driveColorA = document.getElementById('driveColorA').value;
+  const driveColorB = document.getElementById('driveColorB').value;
+  const parkEffect = document.getElementById('parkEffect').value;
+  const parkRate = document.getElementById('parkRate').value;
+  const parkColorA = document.getElementById('parkColorA').value;
+  const parkColorB = document.getElementById('parkColorB').value;
+  const threshold = document.getElementById('threshold').value;
+  const boost = document.getElementById('boost').checked;
+
+  // 定义行驶灯配置
+  const driveProfile = {
+    effect: parseInt(driveEffect),
+    rate: parseInt(driveRate),
+    rgb_a: [
+      parseInt(driveColorA.substr(1, 2), 16),
+      parseInt(driveColorA.substr(3, 2), 16),
+      parseInt(driveColorA.substr(5, 2), 16),
+    ],
+    rgb_b: [
+      parseInt(driveColorB.substr(1, 2), 16),
+      parseInt(driveColorB.substr(3, 2), 16),
+      parseInt(driveColorB.substr(5, 2), 16),
+    ],
+  };
+
+  // 定义停车灯配置
+  const parkProfile = {
+    effect: parseInt(parkEffect),
+    rate: parseInt(parkRate),
+    rgb_a: [
+      parseInt(parkColorA.substr(1, 2), 16),
+      parseInt(parkColorA.substr(3, 2), 16),
+      parseInt(parkColorA.substr(5, 2), 16),
+    ],
+    rgb_b: [
+      parseInt(parkColorB.substr(1, 2), 16),
+      parseInt(parkColorB.substr(3, 2), 16),
+      parseInt(parkColorB.substr(5, 2), 16),
+    ],
+  };
+
+  const result = {
+    magic: 'NG02',
+    version: 2,
+    boost: boost,
+    threshold: parseInt(threshold),
+    drive: driveProfile,
+    park: parkProfile,
+  };
+
+  const resultText = JSON.stringify(result, null, 2);
+  document.getElementById('result').textContent = resultText;
+
+  // 生成 v2 配置块十六进制供参考
+  const driveBytes = new Uint8Array([
+    parseInt(driveEffect),
+    parseInt(driveRate),
+    ...driveProfile.rgb_a,
+    ...driveProfile.rgb_b,
+  ]);
+  const parkBytes = new Uint8Array([
+    parseInt(parkEffect),
+    parseInt(parkRate),
+    ...parkProfile.rgb_a,
+    ...parkProfile.rgb_b,
+  ]);
+
+  document.getElementById('result').textContent +=
+    '\n\nV2 配置块 (16B): ' +
+    bytesToHex(driveBytes) + ' ' + bytesToHex(parkBytes);
+}
+</script>
+</body>
+</html>
