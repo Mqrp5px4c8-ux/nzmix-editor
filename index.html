@@ -97,11 +97,26 @@ async function buildV2() {
   const threshold = document.getElementById('threshold').value;
   const boost = document.getElementById('boost').checked;
 
+  // 定义行驶灯配置
   const driveProfile = {
-    effect: driveEffect,
-    rate: driveRate,
-    effect: parkEffect,
-    rate: parkRate,
+    effect: parseInt(driveEffect),
+    rate: parseInt(driveRate),
+    rgb_a: [
+      parseInt(driveColorA.substr(1, 2), 16),
+      parseInt(driveColorA.substr(3, 2), 16),
+      parseInt(driveColorA.substr(5, 2), 16),
+    ],
+    rgb_b: [
+      parseInt(driveColorB.substr(1, 2), 16),
+      parseInt(driveColorB.substr(3, 2), 16),
+      parseInt(driveColorB.substr(5, 2), 16),
+    ],
+  };
+
+  // 定义停车灯配置
+  const parkProfile = {
+    effect: parseInt(parkEffect),
+    rate: parseInt(parkRate),
     rgb_a: [
       parseInt(parkColorA.substr(1, 2), 16),
       parseInt(parkColorA.substr(3, 2), 16),
@@ -118,7 +133,7 @@ async function buildV2() {
     magic: 'NG02',
     version: 2,
     boost: boost,
-    threshold: threshold,
+    threshold: parseInt(threshold),
     drive: driveProfile,
     park: parkProfile,
   };
@@ -126,7 +141,7 @@ async function buildV2() {
   const resultText = JSON.stringify(result, null, 2);
   document.getElementById('result').textContent = resultText;
 
-  // 可选: 生成 v2 配置块十六进制供参考
+  // 生成 v2 配置块十六进制供参考
   const driveBytes = new Uint8Array([
     parseInt(driveEffect),
     parseInt(driveRate),
