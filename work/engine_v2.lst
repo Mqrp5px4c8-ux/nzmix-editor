@@ -1,0 +1,97 @@
+0x8007652: a8 42       cmp      r0, r5
+0x8007654: ff b4       push     {r0, r1, r2, r3, r4, r5, r6, r7}
+0x8007656: 35 a6       adr      r6, #0xd4
+0x8007658: 00 dc       bgt      #0x800765c
+0x800765a: 00 e0       b        #0x800765e
+0x800765c: 08 3e       subs     r6, #8
+0x800765e: 37 78       ldrb     r7, [r6]
+0x8007660: 71 78       ldrb     r1, [r6, #1]
+0x8007662: 10 78       ldrb     r0, [r2]
+0x8007664: 01 28       cmp      r0, #1
+0x8007666: 02 d0       beq      #0x800766e
+0x8007668: 00 28       cmp      r0, #0
+0x800766a: 0d d1       bne      #0x8007688
+0x800766c: 03 36       adds     r6, #3
+0x800766e: 02 36       adds     r6, #2
+0x8007670: d8 7b       ldrb     r0, [r3, #0xf]
+0x8007672: 01 30       adds     r0, #1
+0x8007674: d8 73       strb     r0, [r3, #0xf]
+0x8007676: 01 2f       cmp      r7, #1
+0x8007678: 08 d3       blo      #0x800768c
+0x800767a: 0b d0       beq      #0x8007694
+0x800767c: 02 2f       cmp      r7, #2
+0x800767e: 18 d0       beq      #0x80076b2
+0x8007680: 03 2f       cmp      r7, #3
+0x8007682: 26 d0       beq      #0x80076d2
+0x8007684: 04 2f       cmp      r7, #4
+0x8007686: 38 d0       beq      #0x80076fa
+0x8007688: 00 22       movs     r2, #0
+0x800768a: 05 e0       b        #0x8007698
+0x800768c: 01 22       movs     r2, #1
+0x800768e: 8a 40       lsls     r2, r1
+0x8007690: 10 40       ands     r0, r2
+0x8007692: f9 d1       bne      #0x8007688
+0x8007694: 01 22       movs     r2, #1
+0x8007696: 12 02       lsls     r2, r2, #8
+0x8007698: 03 25       movs     r5, #3
+0x800769a: 31 78       ldrb     r1, [r6]
+0x800769c: 51 43       muls     r1, r2, r1
+0x800769e: 09 0a       lsrs     r1, r1, #8
+0x80076a0: 59 72       strb     r1, [r3, #9]
+0x80076a2: 19 73       strb     r1, [r3, #0xc]
+0x80076a4: 01 36       adds     r6, #1
+0x80076a6: 01 33       adds     r3, #1
+0x80076a8: 01 3d       subs     r5, #1
+0x80076aa: f6 d1       bne      #0x800769a
+0x80076ac: 03 3b       subs     r3, #3
+0x80076ae: ff bc       pop      {r0, r1, r2, r3, r4, r5, r6, r7}
+0x80076b0: 94 e7       b        #0x80075dc
+0x80076b2: c8 40       lsrs     r0, r1
+0x80076b4: 1f 22       movs     r2, #0x1f
+0x80076b6: 10 40       ands     r0, r2
+0x80076b8: 00 f0 01 f8 bl       #0x80076be
+0x80076bc: ec e7       b        #0x8007698
+0x80076be: 0f 28       cmp      r0, #0xf
+0x80076c0: 01 d8       bhi      #0x80076c6
+0x80076c2: 02 46       mov      r2, r0
+0x80076c4: 01 e0       b        #0x80076ca
+0x80076c6: 42 42       rsbs     r2, r0, #0
+0x80076c8: 1f 32       adds     r2, #0x1f
+0x80076ca: 11 46       mov      r1, r2
+0x80076cc: 12 01       lsls     r2, r2, #4
+0x80076ce: 0a 44       add      r2, r1
+0x80076d0: 70 47       bx       lr
+0x80076d2: c8 40       lsrs     r0, r1
+0x80076d4: 1f 27       movs     r7, #0x1f
+0x80076d6: 38 40       ands     r0, r7
+0x80076d8: ff f7 f1 ff bl       #0x80076be
+0x80076dc: 5a 72       strb     r2, [r3, #9]
+0x80076de: 1a 73       strb     r2, [r3, #0xc]
+0x80076e0: 0b 30       adds     r0, #0xb
+0x80076e2: 38 40       ands     r0, r7
+0x80076e4: ff f7 eb ff bl       #0x80076be
+0x80076e8: 9a 72       strb     r2, [r3, #0xa]
+0x80076ea: 5a 73       strb     r2, [r3, #0xd]
+0x80076ec: 0a 30       adds     r0, #0xa
+0x80076ee: 38 40       ands     r0, r7
+0x80076f0: ff f7 e5 ff bl       #0x80076be
+0x80076f4: da 72       strb     r2, [r3, #0xb]
+0x80076f6: 9a 73       strb     r2, [r3, #0xe]
+0x80076f8: d9 e7       b        #0x80076ae
+0x80076fa: c8 40       lsrs     r0, r1
+0x80076fc: 07 22       movs     r2, #7
+0x80076fe: 10 40       ands     r0, r2
+0x8007700: 00 22       movs     r2, #0
+0x8007702: 5a 72       strb     r2, [r3, #9]
+0x8007704: 9a 72       strb     r2, [r3, #0xa]
+0x8007706: da 72       strb     r2, [r3, #0xb]
+0x8007708: 1a 73       strb     r2, [r3, #0xc]
+0x800770a: 5a 73       strb     r2, [r3, #0xd]
+0x800770c: 9a 73       strb     r2, [r3, #0xe]
+0x800770e: 06 28       cmp      r0, #6
+0x8007710: cd d2       bhs      #0x80076ae
+0x8007712: 09 30       adds     r0, #9
+0x8007714: 18 44       add      r0, r3
+0x8007716: ff 22       movs     r2, #0xff
+0x8007718: 02 70       strb     r2, [r0]
+0x800771a: c8 e7       b        #0x80076ae

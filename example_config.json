@@ -1,0 +1,18 @@
+{
+  "magic": "NG02",
+  "version": 2,
+  "boost": false,
+  "threshold": 1345,
+  "drive": {
+    "effect": "彩虹",
+    "rate": 2,
+    "rgb_a": [255, 0, 0],
+    "rgb_b": [0, 255, 0]
+  },
+  "park": {
+    "effect": "常亮",
+    "rate": 0,
+    "rgb_a": [0, 255, 0],
+    "rgb_b": [0, 0, 255]
+  }
+}

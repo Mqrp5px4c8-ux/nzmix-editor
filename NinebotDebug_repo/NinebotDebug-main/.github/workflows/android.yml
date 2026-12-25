@@ -1,0 +1,39 @@
+name: Android CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:  
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check F90M model catalog and DIS 128B packet framing
+        run: |
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/f90m" -sourcepath app/src/main/java \
+            app/src/test/java/com/reawork/tftpatcher/F90mDisOtaSelfTest.java
+          java -cp "$RUNNER_TEMP/f90m" com.reawork.tftpatcher.F90mDisOtaSelfTest
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

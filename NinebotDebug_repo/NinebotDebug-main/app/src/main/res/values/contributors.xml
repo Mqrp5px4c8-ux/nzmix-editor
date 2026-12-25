@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="contributors">
+        <item>恒归雨</item>
+        <item>荧</item>
+        <item>兵尐</item>
+        <item>bit-tiger-RX</item>
+        <item>LINGSHINs</item>
+        <item>gggssepgf（iceywater）</item>
+        <item>拾贰</item>
+        <item>ErikaAlk</item>
+        <item>Zeus</item>
+        <item>YuTong-dev</item>
+        <item>老杨不喝汤</item>
+        <item>春知寒</item>
+    </string-array>
+    <string-array name="contributors_roles">
+        <item>固件测试</item>
+        <item>固件测试</item>
+        <item>固件提供（FZ330）</item>
+        <item>CZ90、Mz110 车型适配</item>
+        <item>固件提供（CZ90）</item>
+        <item>蓝牙扫描与认证修复</item>
+        <item>固件提供（MZMAX2025）</item>
+        <item>FZ330 TFT v2.5.15 原厂固件</item>
+        <item>NZMIX DIS V1.3.14 displayv4（Zeus 上传）</item>
+        <item>Fz3 110 车型适配与 DIS v14.1.11 固件</item>
+        <item>MZMIX2024 灯效固件 v14（新增设置功能）</item>
+        <item>F2z 110 Max 灯效固件整理与适配</item>
+    </string-array>
+</resources>
