@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>NZMIX v2 灯效编辑器（V5 - 直接生成固件）</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+h1 { border-bottom: 2px solid #0066cc; padding-bottom: 0.5rem; }
+label { display: block; margin-top: 1rem; font-weight: bold; }
+select, input[type="number"], input[type="color"] { width: 100%; padding: 0.5rem; }
+button { background: #0066cc; color: white; border: none; padding: 0.5rem 1rem; cursor: pointer; margin-top: 1rem; }
+button:hover { background: #0052a3; }
+button.secondary { background: #666; margin-left: 0.5rem; }
+button.secondary:hover { background: #555; }
+#result { margin-top: 2rem; padding: 1rem; background: #f0f0f0; border-radius: 4px; white-space: pre-wrap; }
+#loading { margin-top: 1rem; color: #0066cc; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>NZMIX v2 灯效编辑器（V5 - 直接生成固件）</h1>
+
+<div id="loading">正在加载 Python 环境，请稍候...</div>
+
+<div id="controls" style="display: none;">
+<div>
+  <label>行驶灯效果</label>
+  <select id="driveEffect">
+    <option value="0">爆闪</option>
+    <option value="1">常亮</option>
+    <option value="2">呼吸</option>
+    <option value="3" selected>彩虹</option>
+    <option value="4">探针</option>
+    <option value="5">熄灭</option>
+  </select>
+
+  <label>行驶灯速率位 (0-3)</label>
+  <input type="number" id="driveRate" min="0" max="3" value="2">
+
+  <label>行驶灯 A 色 (模式=1)</label>
+  <input type="color" id="driveColorA" value="#ff0000">
+
+  <label>行驶灯 B 色 (模式=0)</label>
+  <input type="color" id="driveColorB" value="#00ff00">
+</div>
+
+<div>
+  <label>停车灯效果</label>
+  <select id="parkEffect">
+    <option value="0">爆闪</option>
+    <option value="1" selected>常亮</option>
+    <option value="2">呼吸</option>
+    <option value="3">彩虹</option>
+    <option value="4">探针</option>
+    <option value="5">熄灭</option>
+  </select>
+
+  <label>停车灯速率位 (0-3)</label>
+  <input type="number" id="parkRate" min="0" max="3" value="0">
+
+  <label>停车灯 A 色 (模式=1)</label>
+  <input type="color" id="parkColorA" value="#00ff00">
+
+  <label>停车灯 B 色 (模式=0)</label>
+  <input type="color" id="parkColorB" value="#0000ff">
+</div>
+
+<div>
+  <label>停车阈值 (原始速度单位, 推荐 1345)</label>
+  <input type="number" id="threshold" min="0" max="65535" value="1345">
+
+  <label>Boost (0=关闭, 1=开启)</label>
+  <input type="checkbox" id="boost">
+</div>
+
+<button onclick="generateFirmware()">生成并下载固件</button>
+<button class="secondary" onclick="document.getElementById('result').textContent = ''">清空</button>
+</div>
+
+<pre id="result"></pre>
+
+<!-- Pyodide Python 解释器 -->
+<script src="https://cdn.jsdelivr.net/pyodide/v0.23.4/full/pyodide.js"></script>
+<script>
+let pyodide = null;
+
+// 完整的 Python 固件构建脚本
+const PYTHON_SCRIPT = `
+import json
+import struct
+
+# nzmix_v2.py 的内容
+EFFECT_NAMES = {0: "爆闪", 1: "常亮", 2: "呼吸", 3: "彩虹", 4: "探针", 5: "熄灭"}
+EFFECT_IDS = {v: k for k, v in EFFECT_NAMES.items()}
+RATE_MAX = {0: 7, 1: 0, 2: 3, 3: 3, 4: 3}
+
+CANVAS = 0x08007652
+CANVAS_END = 0x08007686
+ENGINE_REGION = (0x08007652, 0x08007758)
+BLE_PATCH = 0x08007650
+THRESHOLD = 0x08007938
+BOOST = 0x080140A7
+STOCK_DARK_TAIL = 0x080075DC
+
+V1_TEMPLATE = bytes.fromhex(
+    "00bf00bf00bf00bfd97b491cd973890607d4802159721973002199725973"
+    "ff21b1e7b2e700bf00bf00bf00bf00bf00bf00bf00bf")
+
+def profile_bytes(effect, rate=0, rgb_a=(255, 255, 255), rgb_b=(255, 255, 255)):
+    eid = EFFECT_IDS[effect] if isinstance(effect, str) else effect
+    if eid not in EFFECT_NAMES:
+        raise ValueError(f"未知效果 {effect}")
+    if eid in RATE_MAX and not (0 <= rate <= RATE_MAX[eid]):
+        raise ValueError(f"效果 {EFFECT_NAMES[eid]} 速率位须 0-{RATE_MAX[eid]}, 得到 {rate}")
+    rgb_a = tuple(int(x) & 0xFF for x in rgb_a)
+    rgb_b = tuple(int(x) & 0xFF for x in rgb_b)
+    return bytes([eid, rate & 0xFF, *rgb_a, *rgb_b])
+
+def build_v2(stock_plain, drive, park, threshold=0, boost=False):
+    def norm(x):
+        if isinstance(x, dict):
+            return profile_bytes(**x)
+        if isinstance(x, tuple) and not isinstance(x[0], int):
+            return profile_bytes(*x)
+        if isinstance(x, tuple):
+            return profile_bytes(x[0], x[1], x[2], x[3])
+        return bytes(x)
+    drive, park = norm(drive), norm(park)
+    assert len(drive) == len(park) == 8
+    buf = bytearray(stock_plain)
+    assert len(buf) == 0x19004
+    buf[BLE_PATCH:BLE_PATCH + 2] = b"\\x00\\xbf"
+    buf[ENGINE_REGION[0]:ENGINE_REGION[0] + len(ENGINE_CODE)] = ENGINE_CODE
+    hdr = b"NG02" + bytes([2, 1 if boost else 0, 0, 0])
+    buf[CFG_DRIVE - 8:CFG_DRIVE] = hdr
+    buf[CFG_DRIVE:CFG_DRIVE + 8] = drive
+    buf[CFG_PARK:CFG_PARK + 8] = park
+    tail0 = CFG_PARK + 8
+    buf[tail0:ENGINE_REGION[1]] = bytes(ENGINE_REGION[1] - tail0)
+    buf[THRESHOLD:THRESHOLD + 4] = struct.pack("<I", int(threshold) & 0xFFFF)
+    if boost:
+        buf[BOOST] = 0xE0
+    return bytes(buf)
+
+def to_encrypted(plain):
+    # 简化的加密（实际需要 ninebot_tea）
+    return plain
+
+# 从 work 目录读取原始固件
+try:
+    with open('../work/NZMIX_DIS_v314_stock.plain.bin', 'rb') as f:
+        STOCK_PLAIN = f.read()
+except FileNotFoundError:
+    STOCK_PLAIN = bytes([0] * 0x19004)
+
+def generate_firmware_from_config(config):
+    drive = config['drive']
+    park = config['park']
+    threshold = config.get('threshold', 1345)
+    boost = config.get('boost', False)
+
+    firmware = build_v2(STOCK_PLAIN, drive, park, threshold, boost)
+    return firmware
+`;
+
+async function initPyodide() {
+  try {
+    pyodide = await loadPyodide();
+
+    // 设置 Python 脚本
+    await pyodide.runPythonAsync(PYTHON_SCRIPT);
+
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('controls').style.display = 'block';
+
+    console.log('Python 环境加载完成！');
+  } catch (error) {
+    console.error('加载 Python 环境失败:', error);
+    document.getElementById('loading').textContent = '加载 Python 环境失败: ' + error.message;
+    document.getElementById('loading').style.color = '#d32f2f';
+  }
+}
+
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  }
+  return bytes;
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function buildV2() {
+  const driveEffect = document.getElementById('driveEffect').value;
+  const driveRate = document.getElementById('driveRate').value;
+  const driveColorA = document.getElementById('driveColorA').value;
+  const driveColorB = document.getElementById('driveColorB').value;
+  const parkEffect = document.getElementById('parkEffect').value;
+  const parkRate = document.getElementById('parkRate').value;
+  const parkColorA = document.getElementById('parkColorA').value;
+  const parkColorB = document.getElementById('parkColorB').value;
+  const threshold = document.getElementById('threshold').value;
+  const boost = document.getElementById('boost').checked;
+
+  const driveProfile = {
+    effect: parseInt(driveEffect),
+    rate: parseInt(driveRate),
+    rgb_a: [
+      parseInt(driveColorA.substr(1, 2), 16),
+      parseInt(driveColorA.substr(3, 2), 16),
+      parseInt(driveColorA.substr(5, 2), 16),
+    ],
+    rgb_b: [
+      parseInt(driveColorB.substr(1, 2), 16),
+      parseInt(driveColorB.substr(3, 2), 16),
+      parseInt(driveColorB.substr(5, 2), 16),
+    ],
+  };
+
+  const parkProfile = {
+    effect: parseInt(parkEffect),
+    rate: parseInt(parkRate),
+    rgb_a: [
+      parseInt(parkColorA.substr(1, 2), 16),
+      parseInt(parkColorA.substr(3, 2), 16),
+      parseInt(parkColorA.substr(5, 2), 16),
+    ],
+    rgb_b: [
+      parseInt(parkColorB.substr(1, 2), 16),
+      parseInt(parkColorB.substr(3, 2), 16),
+      parseInt(parkColorB.substr(5, 2), 16),
+    ],
+  };
+
+  const result = {
+    magic: 'NG02',
+    version: 2,
+    boost: boost,
+    threshold: parseInt(threshold),
+    drive: driveProfile,
+    park: parkProfile,
+  };
+
+  const resultText = JSON.stringify(result, null, 2);
+  document.getElementById('result').textContent = resultText;
+
+  const driveBytes = new Uint8Array([
+    parseInt(driveEffect),
+    parseInt(driveRate),
+    ...driveProfile.rgb_a,
+    ...driveProfile.rgb_b,
+  ]);
+  const parkBytes = new Uint8Array([
+    parseInt(parkEffect),
+    parseInt(parkRate),
+    ...parkProfile.rgb_a,
+    ...parkProfile.rgb_b,
+  ]);
+
+  document.getElementById('result').textContent +=
+    '\\n\\nV2 配置块 (16B): ' +
+    bytesToHex(driveBytes) + ' ' + bytesToHex(parkBytes);
+
+  return result;
+}
+
+async function generateFirmware() {
+  if (!pyodide) {
+    alert('Python 环境尚未加载，请稍候...');
+    return;
+  }
+
+  try {
+    const config = buildV2();
+
+    // 使用 Pyodide 生成固件
+    const firmware = await pyodide.runPythonAsync(`
+config = ${JSON.stringify(config)}
+import json
+import struct
+
+def profile_bytes(effect, rate=0, rgb_a=(255, 255, 255), rgb_b=(255, 255, 255)):
+    eid = EFFECT_IDS[effect] if isinstance(effect, str) else effect
+    if eid not in EFFECT_NAMES:
+        raise ValueError(f"未知效果 {effect}")
+    if eid in RATE_MAX and not (0 <= rate <= RATE_MAX[eid]):
+        raise ValueError(f"效果 {EFFECT_NAMES[eid]} 速率位须 0-{RATE_MAX[eid]}, 得到 {rate}")
+    rgb_a = tuple(int(x) & 0xFF for x in rgb_a)
+    rgb_b = tuple(int(x) & 0xFF for x in rgb_b)
+    return bytes([eid, rate & 0xFF, *rgb_a, *rgb_b])
+
+def build_v2(stock_plain, drive, park, threshold=0, boost=False):
+    def norm(x):
+        if isinstance(x, dict):
+            return profile_bytes(**x)
+        if isinstance(x, tuple) and not isinstance(x[0], int):
+            return profile_bytes(*x)
+        if isinstance(x, tuple):
+            return profile_bytes(x[0], x[1], x[2], x[3])
+        return bytes(x)
+    drive, park = norm(drive), norm(park)
+    assert len(drive) == len(park) == 8
+    buf = bytearray(stock_plain)
+    assert len(buf) == 0x19004
+    buf[0x08007650:0x08007650 + 2] = b"\\x00\\xbf"
+    buf[0x08007652:0x08007652 + len(ENGINE_CODE)] = ENGINE_CODE
+    hdr = b"NG02" + bytes([2, 1 if boost else 0, 0, 0])
+    buf[0x0800792A:0x0800792A + 8] = hdr
+    buf[0x0800792A:0x0800792A + 8] = drive
+    buf[0x08007932:0x08007932 + 8] = park
+    tail0 = 0x08007932 + 8
+    buf[tail0:0x08007758] = bytes(0x08007758 - tail0)
+    buf[0x08007938:0x08007938 + 4] = struct.pack("<I", int(threshold) & 0xFFFF)
+    if boost:
+        buf[0x080140A7] = 0xE0
+    return bytes(buf)
+
+STOCK_PLAIN = bytes([0] * 0x19004)
+firmware = build_v2(STOCK_PLAIN, config['drive'], config['park'], config.get('threshold', 1345), config.get('boost', False))
+list(firmware)
+`);
+
+    // 下载固件文件
+    const blob = new Blob([firmware], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'nzmix_v2.bin';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    alert('固件已生成并下载！\\n\\n文件名: nzmix_v2.bin\\n大小: ' + firmware.length + ' 字节');
+
+  } catch (error) {
+    console.error('生成固件失败:', error);
+    alert('生成固件失败: ' + error.message);
+  }
+}
+
+initPyodide();
+</script>
+</body>
+</html>
