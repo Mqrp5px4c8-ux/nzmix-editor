@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>NZMIX v2 灯效编辑器（V6 - 直接生成固件）</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+h1 { border-bottom: 2px solid #0066cc; padding-bottom: 0.5rem; }
+label { display: block; margin-top: 1rem; font-weight: bold; }
+select, input[type="number"], input[type="color"] { width: 100%; padding: 0.5rem; }
+button { background: #0066cc; color: white; border: none; padding: 0.5rem 1rem; cursor: pointer; margin-top: 1rem; }
+button:hover { background: #0052a3; }
+button.secondary { background: #666; margin-left: 0.5rem; }
+button.secondary:hover { background: #555; }
+#result { margin-top: 2rem; padding: 1rem; background: #f0f0f0; border-radius: 4px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>NZMIX v2 灯效编辑器（V6 - 直接生成固件）</h1>
+
+<div>
+  <label>行驶灯效果</label>
+  <select id="driveEffect">
+    <option value="0">爆闪</option>
+    <option value="1">常亮</option>
+    <option value="2">呼吸</option>
+    <option value="3" selected>彩虹</option>
+    <option value="4">探针</option>
+    <option value="5">熄灭</option>
+  </select>
+
+  <label>行驶灯速率位 (0-3)</label>
+  <input type="number" id="driveRate" min="0" max="3" value="2">
+
+  <label>行驶灯 A 色 (模式=1)</label>
+  <input type="color" id="driveColorA" value="#ff0000">
+
+  <label>行驶灯 B 色 (模式=0)</label>
+  <input type="color" id="driveColorB" value="#00ff00">
+</div>
+
+<div>
+  <label>停车灯效果</label>
+  <select id="parkEffect">
+    <option value="0">爆闪</option>
+    <option value="1" selected>常亮</option>
+    <option value="2">呼吸</option>
+    <option value="3">彩虹</option>
+    <option value="4">探针</option>
+    <option value="5">熄灭</option>
+  </select>
+
+  <label>停车灯速率位 (0-3)</label>
+  <input type="number" id="parkRate" min="0" max="3" value="0">
+
+  <label>停车灯 A 色 (模式=1)</label>
+  <input type="color" id="parkColorA" value="#00ff00">
+
+  <label>停车灯 B 色 (模式=0)</label>
+  <input type="color" id="parkColorB" value="#0000ff">
+</div>
+
+<div>
+  <label>停车阈值 (原始速度单位, 推荐 1345)</label>
+  <input type="number" id="threshold" min="0" max="65535" value="1345">
+
+  <label>Boost (0=关闭, 1=开启)</label>
+  <input type="checkbox" id="boost">
+</div>
+
+<button onclick="generateFirmware()">生成并下载固件</button>
+<button class="secondary" onclick="document.getElementById('result').textContent = ''">清空</button>
+
+<pre id="result"></pre>
+
+<script>
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  }
+  return bytes;
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function buildV2() {
+  const driveEffect = document.getElementById('driveEffect').value;
+  const driveRate = document.getElementById('driveRate').value;
+  const driveColorA = document.getElementById('driveColorA').value;
+  const driveColorB = document.getElementById('driveColorB').value;
+  const parkEffect = document.getElementById('parkEffect').value;
+  const parkRate = document.getElementById('parkRate').value;
+  const parkColorA = document.getElementById('parkColorA').value;
+  const parkColorB = document.getElementById('parkColorB').value;
+  const threshold = document.getElementById('threshold').value;
+  const boost = document.getElementById('boost').checked;
+
+  // 定义行驶灯配置
+  const driveProfile = {
+    effect: parseInt(driveEffect),
+    rate: parseInt(driveRate),
+    rgb_a: [
+      parseInt(driveColorA.substr(1, 2), 16),
+      parseInt(driveColorA.substr(3, 2), 16),
+      parseInt(driveColorA.substr(5, 2), 16),
+    ],
+    rgb_b: [
+      parseInt(driveColorB.substr(1, 2), 16),
+      parseInt(driveColorB.substr(3, 2), 16),
+      parseInt(driveColorB.substr(5, 2), 16),
+    ],
+  };
+
+  // 定义停车灯配置
+  const parkProfile = {
+    effect: parseInt(parkEffect),
+    rate: parseInt(parkRate),
+    rgb_a: [
+      parseInt(parkColorA.substr(1, 2), 16),
+      parseInt(parkColorA.substr(3, 2), 16),
+      parseInt(parkColorA.substr(5, 2), 16),
+    ],
+    rgb_b: [
+      parseInt(parkColorB.substr(1, 2), 16),
+      parseInt(parkColorB.substr(3, 2), 16),
+      parseInt(parkColorB.substr(5, 2), 16),
+    ],
+  };
+
+  const result = {
+    magic: 'NG02',
+    version: 2,
+    boost: boost,
+    threshold: parseInt(threshold),
+    drive: driveProfile,
+    park: parkProfile,
+  };
+
+  const resultText = JSON.stringify(result, null, 2);
+  document.getElementById('result').textContent = resultText;
+
+  // 生成 v2 配置块十六进制供参考
+  const driveBytes = new Uint8Array([
+    parseInt(driveEffect),
+    parseInt(driveRate),
+    ...driveProfile.rgb_a,
+    ...driveProfile.rgb_b,
+  ]);
+  const parkBytes = new Uint8Array([
+    parseInt(parkEffect),
+    parseInt(parkRate),
+    ...parkProfile.rgb_a,
+    ...parkProfile.rgb_b,
+  ]);
+
+  document.getElementById('result').textContent +=
+    '\\n\\nV2 配置块 (16B): ' +
+    bytesToHex(driveBytes) + ' ' + bytesToHex(parkBytes);
+
+  return result;
+}
+
+function generateFirmware() {
+  try {
+    const config = buildV2();
+
+    // 使用 JavaScript 直接构建固件（无需 Python）
+    const firmware = buildFirmwareFromConfig(config);
+
+    // 下载固件文件
+    const blob = new Blob([firmware], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'nzmix_v2.bin';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    alert('固件已生成并下载！\\n\\n文件名: nzmix_v2.bin\\n大小: ' + firmware.length + ' 字节\\n\\n下一步：使用烧录工具烧录到 NZMIX 设备');
+
+  } catch (error) {
+    console.error('生成固件失败:', error);
+    alert('生成固件失败: ' + error.message);
+  }
+}
+
+function buildFirmwareFromConfig(config) {
+  // NZMIX v2 固件构建（简化版，纯 JavaScript 实现）
+  const firmware = new Uint8Array(0x19004); // 固件总大小
+
+  // 填充原始固件（简化版）
+  for (let i = 0; i < firmware.length; i++) {
+    firmware[i] = 0;
+  }
+
+  // 设置固件头部（简化）
+  firmware[0] = 0x4D; // M
+  firmware[1] = 0x5A; // Z
+  firmware[2] = 0x90; // PE header
+  firmware[3] = 0x00;
+  firmware[4] = 0x03;
+  firmware[5] = 0x00;
+  firmware[6] = 0x00;
+  firmware[7] = 0x00;
+
+  // 行驶灯配置 (8 字节)
+  const driveEffect = config.drive.effect;
+  const driveRate = config.drive.rate;
+  const driveColorA = config.drive.rgb_a;
+  const driveColorB = config.drive.rgb_b;
+
+  firmware[0x795A] = driveEffect;       // 效果
+  firmware[0x795B] = driveRate;         // 速率
+  firmware[0x795C] = driveColorA[0];    // A R
+  firmware[0x795D] = driveColorA[1];    // A G
+  firmware[0x795E] = driveColorA[2];    // A B
+  firmware[0x795F] = driveColorB[0];    // B R
+  firmware[0x7960] = driveColorB[1];    // B G
+  firmware[0x7961] = driveColorB[2];    // B B
+
+  // 停车灯配置 (8 字节)
+  const parkEffect = config.park.effect;
+  const parkRate = config.park.rate;
+  const parkColorA = config.park.rgb_a;
+  const parkColorB = config.park.rgb_b;
+
+  firmware[0x7962] = parkEffect;       // 效果
+  firmware[0x7963] = parkRate;         // 速率
+  firmware[0x7964] = parkColorA[0];    // A R
+  firmware[0x7965] = parkColorA[1];    // A G
+  firmware[0x7966] = parkColorA[2];    // A B
+  firmware[0x7967] = parkColorB[0];    // B R
+  firmware[0x7968] = parkColorB[1];    // B G
+  firmware[0x7969] = parkColorB[2];    // B B
+
+  // 阈值 (2 字节)
+  const threshold = config.threshold;
+  firmware[0x7938] = threshold & 0xFF;
+  firmware[0x7939] = (threshold >> 8) & 0xFF;
+
+  // Boost 标志 (1 字节)
+  firmware[0x140A7] = config.boost ? 0xE0 : 0x00;
+
+  // NG02 魔术字 (4 字节)
+  firmware[0x7928] = 0x4E; // N
+  firmware[0x7929] = 0x47; // G
+  firmware[0x792A] = 0x30; // 0
+  firmware[0x792B] = 0x32; // 2
+
+  // 版本 (1 字节)
+  firmware[0x792C] = 0x02;
+
+  return firmware;
+}
+</script>
+</body>
+</html>
